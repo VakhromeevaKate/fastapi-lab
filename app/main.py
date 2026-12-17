@@ -1,18 +1,16 @@
-from pydantic import BaseModel
-from app.schemas import TaskCreate, TaskUpdate
 from fastapi import FastAPI, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database import Base, engine, get_db
 from app.models import Task
 from app.schemas import TaskCreate, TaskOut, TaskUpdate, StudentCreate
 
+# FastAPI объект с настройками
 app = FastAPI(
     title="Task API",
     description="API для работы с задачами, написанное с FastAPI",
     version="0.2.0"
 )
 
-TASKS: list[dict] = []
 # Создаём таблицы при старте (для лабораторной; в реальном проекте — Alembic)
 Base.metadata.create_all(bind=engine)
 
@@ -21,8 +19,6 @@ STUDENTS: list[dict] = []
 @app.get("/")
 def root():
     return {"message": "Hello, WORLD!"}
-
-# --- Эндпоинты для задач (были изначально) ---
 
 @app.get("/tasks")
 def list_tasks(db: Session = Depends(get_db)):
@@ -64,27 +60,24 @@ def update_task(task_id: int, patch: TaskUpdate, db: Session = Depends(get_db)):
     db.refresh(task)
     return task
 
-# Эндпоинты для студентов
-
-class Student(BaseModel):
-    first_name: str
-    last_name: str
-    group: str
-    age: int
-
-@app.post("/students/", status_code=201)
-def create_student(student: Student):
-    STUDENTS.append(student)
-    return {"message": "Студент добавлен", "student": student}
-
-@app.get("/students/{student_name}")
-def get_student(student_name: str):
-    for student in STUDENTS:
-        if student.first_name.lower() == student_name.lower() or student.last_name.lower() == student_name.lower():
-            return student
-    raise HTTPException(status_code=404, detail="Студент не найден")
+@app.delete("/tasks/{task_id}")
 def delete_task(task_id: int, db: Session = Depends(get_db)):
     task = get_task_by_id(task_id, db)
     db.delete(task)
     db.commit()
     return db.query(Task).all()
+
+# Со следующей строки добавляйте эндпоинты для students
+
+@app.post("/students/", status_code = 201)
+def create_student(payload: StudentCreate):
+    student = dict(**payload.model_dump())
+    STUDENTS.append(student)
+    return student
+
+@app.get("/students/{student_name}")
+def get_student_by_name(student_name: str):
+    for st in STUDENTS:
+        if st.first_name == student_name or st.last_name == student_name:
+            return st
+        raise HTTPException(status_code=404, detail="Студент не найден")
